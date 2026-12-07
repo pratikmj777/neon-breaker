@@ -1,0 +1,681 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>NEON BREAKER</title>
+
+  <!-- Official YouTube Playables SDK (must load before game code) -->
+  <script src="https://www.youtube.com/game_api/v1"></script>
+
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #060612;
+      font-family: 'Courier New', Courier, monospace;
+      color: #ffffff;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      touch-action: none;
+    }
+
+    #game-shell {
+      position: relative;
+      width: 100vw;
+      height: 100vh;
+      max-width: 540px;
+      max-height: 960px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    canvas {
+      display: block;
+      background: #090a1a;
+      box-shadow: 0 0 36px rgba(0, 240, 255, 0.18);
+      border: 1px solid rgba(0, 240, 255, 0.25);
+      border-radius: 6px;
+      touch-action: none;
+    }
+
+    /* Subtle CRT scanline overlay */
+    #scanlines {
+      pointer-events: none;
+      position: absolute;
+      inset: 0;
+      background: repeating-linear-gradient(
+        to bottom,
+        rgba(255, 255, 255, 0) 0px,
+        rgba(255, 255, 255, 0) 2px,
+        rgba(0, 0, 0, 0.14) 3px,
+        rgba(0, 0, 0, 0.14) 4px
+      );
+      opacity: 0.45;
+    }
+
+    /* Top HUD Controls (Pause / Mute) */
+    #top-controls {
+      position: absolute;
+      top: 10px;
+      right: 10px;
+      display: flex;
+      gap: 8px;
+      z-index: 20;
+    }
+
+    .icon-btn {
+      background: rgba(12, 16, 38, 0.85);
+      border: 1px solid rgba(0, 240, 255, 0.5);
+      color: #00f0ff;
+      font-family: inherit;
+      font-weight: bold;
+      font-size: 13px;
+      padding: 6px 10px;
+      border-radius: 4px;
+      cursor: pointer;
+      letter-spacing: 0.5px;
+    }
+
+    .icon-btn:active {
+      transform: scale(0.95);
+    }
+
+    /* Overlay Screens */
+    .overlay {
+      position: absolute;
+      inset: 0;
+      background: rgba(6, 7, 20, 0.86);
+      backdrop-filter: blur(4px);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      padding: 24px;
+      z-index: 30;
+    }
+
+    .overlay.hidden {
+      display: none;
+    }
+
+    .title {
+      font-size: clamp(28px, 7vw, 42px);
+      font-weight: 900;
+      letter-spacing: 4px;
+      color: #00f0ff;
+      text-shadow: 0 0 14px rgba(0, 240, 255, 0.85), 0 0 28px rgba(255, 0, 170, 0.5);
+      margin-bottom: 10px;
+    }
+
+    .subtitle {
+      font-size: 13px;
+      color: #a9b8d8;
+      letter-spacing: 1.5px;
+      margin-bottom: 24px;
+      line-height: 1.5;
+      max-width: 320px;
+    }
+
+    .stat-box {
+      background: rgba(16, 22, 48, 0.85);
+      border: 1px solid rgba(255, 0, 170, 0.4);
+      border-radius: 6px;
+      padding: 12px 24px;
+      margin-bottom: 22px;
+      min-width: 220px;
+    }
+
+    .stat-row {
+      display: flex;
+      justify-content: space-between;
+      font-size: 14px;
+      margin: 4px 0;
+      color: #d6e4ff;
+    }
+
+    .stat-val {
+      color: #ffde59;
+      font-weight: bold;
+    }
+
+    .btn {
+      width: 230px;
+      padding: 13px 18px;
+      margin: 7px 0;
+      border-radius: 5px;
+      border: 2px solid #00f0ff;
+      background: rgba(0, 240, 255, 0.14);
+      color: #ffffff;
+      font-family: inherit;
+      font-size: 15px;
+      font-weight: bold;
+      letter-spacing: 2px;
+      cursor: pointer;
+      text-transform: uppercase;
+      box-shadow: 0 0 14px rgba(0, 240, 255, 0.35);
+      transition: transform 0.08s ease, background 0.15s ease;
+    }
+
+    .btn:active {
+      transform: scale(0.96);
+    }
+
+    .btn-reward {
+      border-color: #ffde59;
+      background: rgba(255, 222, 89, 0.18);
+      color: #ffde59;
+      box-shadow: 0 0 16px rgba(255, 222, 89, 0.4);
+    }
+
+    .btn-secondary {
+      border-color: #ff2e93;
+      background: rgba(255, 46, 147, 0.14);
+      box-shadow: 0 0 14px rgba(255, 46, 147, 0.3);
+    }
+
+    .legend {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px 14px;
+      margin-top: 18px;
+      font-size: 11px;
+      color: #9cb0d4;
+      text-align: left;
+    }
+
+    .pill {
+      display: inline-block;
+      padding: 1px 6px;
+      border-radius: 3px;
+      font-weight: bold;
+      color: #060612;
+      margin-right: 4px;
+    }
+  </style>
+</head>
+<body>
+  <div id="game-shell">
+    <canvas id="gameCanvas"></canvas>
+    <div id="scanlines"></div>
+
+    <div id="top-controls">
+      <button id="btnMute" class="icon-btn" aria-label="Toggle Sound">SFX: ON</button>
+      <button id="btnPause" class="icon-btn" aria-label="Pause Game">II</button>
+    </div>
+
+    <!-- Start Overlay -->
+    <div id="startOverlay" class="overlay">
+      <div class="title">NEON BREAKER</div>
+      <div class="subtitle">DRAG, MOVE MOUSE, OR USE ARROW KEYS<br/>TAP / SPACE TO LAUNCH</div>
+      <div class="stat-box">
+        <div class="stat-row"><span>HIGH SCORE</span><span id="startHighScore" class="stat-val">0</span></div>
+        <div class="stat-row"><span>BEST LEVEL</span><span id="startBestLevel" class="stat-val">1</span></div>
+      </div>
+      <button id="btnPlay" class="btn">PLAY</button>
+      <div class="legend">
+        <div><span class="pill" style="background:#ff2e93">M</span>Multi-Ball</div>
+        <div><span class="pill" style="background:#00f0ff">W</span>Wide Paddle</div>
+        <div><span class="pill" style="background:#ff9f1c">F</span>Fireball</div>
+        <div><span class="pill" style="background:#38ff8c">+1</span>Extra Life</div>
+      </div>
+    </div>
+
+    <!-- Pause Overlay -->
+    <div id="pauseOverlay" class="overlay hidden">
+      <div class="title" style="font-size:32px">PAUSED</div>
+      <button id="btnResume" class="btn">RESUME</button>
+      <button id="btnRestartPause" class="btn btn-secondary">RESTART</button>
+    </div>
+
+    <!-- Game Over Overlay -->
+    <div id="gameOverOverlay" class="overlay hidden">
+      <div class="title" style="color:#ff2e93; text-shadow:0 0 16px rgba(255,46,147,0.8)">GAME OVER</div>
+      <div class="stat-box">
+        <div class="stat-row"><span>SCORE</span><span id="finalScore" class="stat-val">0</span></div>
+        <div class="stat-row"><span>HIGH SCORE</span><span id="finalHighScore" class="stat-val">0</span></div>
+        <div class="stat-row"><span>LEVEL</span><span id="finalLevel" class="stat-val">1</span></div>
+      </div>
+      <button id="btnRevive" class="btn btn-reward">REVIVE (+2 LIVES)</button>
+      <button id="btnRetry" class="btn">PLAY AGAIN</button>
+    </div>
+  </div>
+
+  <script>
+    (() => {
+      'use strict';
+
+      /* =========================================================
+         1. YOUTUBE PLAYABLES SDK ADAPTER (WITH LOCAL FALLBACK)
+      ========================================================= */
+      const YTBridge = {
+        isAvailable: () => typeof window.ytgame !== 'undefined',
+
+        firstFrameReady() {
+          try {
+            if (this.isAvailable() && ytgame.game && ytgame.game.firstFrameReady) {
+              ytgame.game.firstFrameReady();
+            }
+          } catch (_) {}
+        },
+
+        gameReady() {
+          try {
+            if (this.isAvailable() && ytgame.game && ytgame.game.gameReady) {
+              ytgame.game.gameReady();
+            }
+          } catch (_) {}
+        },
+
+        initCallbacks({ onPause, onResume, onAudioChange }) {
+          try {
+            if (this.isAvailable() && ytgame.system) {
+              if (ytgame.system.onPause) ytgame.system.onPause(onPause);
+              if (ytgame.system.onResume) ytgame.system.onResume(onResume);
+              if (ytgame.system.onAudioEnabledChange) {
+                ytgame.system.onAudioEnabledChange(onAudioChange);
+              }
+              if (typeof ytgame.system.isAudioEnabled === 'function') {
+                onAudioChange(ytgame.system.isAudioEnabled());
+              }
+            }
+          } catch (_) {}
+        },
+
+        async loadData() {
+          try {
+            if (this.isAvailable() && ytgame.game && ytgame.game.loadData) {
+              const raw = await ytgame.game.loadData();
+              if (raw) return JSON.parse(raw);
+            }
+          } catch (_) {}
+          try {
+            const local = localStorage.getItem('neon_breaker_save_v1');
+            if (local) return JSON.parse(local);
+          } catch (_) {}
+          return { highScore: 0, bestLevel: 1 };
+        },
+
+        async saveData(data) {
+          const serialized = JSON.stringify(data);
+          try {
+            localStorage.setItem('neon_breaker_save_v1', serialized);
+          } catch (_) {}
+          try {
+            if (this.isAvailable() && ytgame.game && ytgame.game.saveData) {
+              await ytgame.game.saveData(serialized);
+            }
+          } catch (_) {}
+        },
+
+        sendScore(score) {
+          try {
+            if (this.isAvailable() && ytgame.engagement && ytgame.engagement.sendScore) {
+              ytgame.engagement.sendScore({ value: Math.floor(score) });
+            }
+          } catch (_) {}
+        },
+
+        async requestInterstitialAd() {
+          try {
+            if (this.isAvailable() && ytgame.ads && ytgame.ads.requestInterstitialAd) {
+              await ytgame.ads.requestInterstitialAd();
+            }
+          } catch (_) {}
+        },
+
+        async requestRewardedAd() {
+          try {
+            if (this.isAvailable() && ytgame.ads && ytgame.ads.requestRewardedAd) {
+              const result = await ytgame.ads.requestRewardedAd();
+              // SDK returns reward result; grant if resolved without rejection
+              return result !== false;
+            }
+          } catch (_) {
+            return false;
+          }
+          // Local dev fallback: grant reward immediately outside YouTube
+          return true;
+        }
+      };
+
+      /* =========================================================
+         2. RETRO WEB AUDIO SYNTHESIZER (ZERO EXTERNAL ASSETS)
+      ========================================================= */
+      const Sound = {
+        ctx: null,
+        enabled: true,
+        userMuted: false,
+
+        unlock() {
+          if (!this.ctx) {
+            const AudioCtx = window.AudioContext || window.webkitAudioContext;
+            if (AudioCtx) this.ctx = new AudioCtx();
+          }
+          if (this.ctx && this.ctx.state === 'suspended') {
+            this.ctx.resume().catch(() => {});
+          }
+        },
+
+        canPlay() {
+          return this.enabled && !this.userMuted && this.ctx && this.ctx.state === 'running';
+        },
+
+        tone(freq, duration = 0.08, type = 'square', volume = 0.09, slideTo = null) {
+          if (!this.canPlay()) return;
+          const now = this.ctx.currentTime;
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = type;
+          osc.frequency.setValueAtTime(freq, now);
+          if (slideTo) {
+            osc.frequency.exponentialRampToValueAtTime(Math.max(40, slideTo), now + duration);
+          }
+          gain.gain.setValueAtTime(volume, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+          osc.connect(gain);
+          gain.connect(this.ctx.destination);
+          osc.start(now);
+          osc.stop(now + duration);
+        },
+
+        paddle() { this.tone(320, 0.07, 'triangle', 0.14, 460); },
+        wall() { this.tone(210, 0.05, 'sine', 0.09, 170); },
+        steel() { this.tone(880, 0.06, 'square', 0.06, 620); },
+        brick(combo) {
+          const pitch = Math.min(1100, 360 + combo * 48);
+          this.tone(pitch, 0.09, 'square', 0.09, pitch * 1.25);
+        },
+        armor() { this.tone(260, 0.07, 'sawtooth', 0.08, 190); },
+        powerup() {
+          this.tone(520, 0.08, 'triangle', 0.12, 780);
+          setTimeout(() => this.tone(780, 0.12, 'triangle', 0.12, 1040), 75);
+        },
+        loseLife() { this.tone(280, 0.28, 'sawtooth', 0.12, 85); },
+        levelClear() {
+          const notes = [523, 659, 784, 1046];
+          notes.forEach((n, i) => setTimeout(() => this.tone(n, 0.12, 'triangle', 0.12), i * 85));
+        },
+        gameOver() {
+          const notes = [330, 277, 220, 146];
+          notes.forEach((n, i) => setTimeout(() => this.tone(n, 0.18, 'sawtooth', 0.11), i * 120));
+        }
+      };
+
+      /* =========================================================
+         3. CANVAS & RESPONSIVE SCALING (480x800 LOGICAL GRID)
+      ========================================================= */
+      const LOGICAL_W = 480;
+      const LOGICAL_H = 800;
+      const HUD_H = 54;
+
+      const canvas = document.getElementById('gameCanvas');
+      const ctx = canvas.getContext('2d');
+      const shell = document.getElementById('game-shell');
+
+      let canvasRect = { left: 0, top: 0, width: LOGICAL_W, height: LOGICAL_H };
+
+      function resizeCanvas() {
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        const maxW = window.innerWidth;
+        const maxH = window.innerHeight;
+        const scale = Math.min(maxW / LOGICAL_W, maxH / LOGICAL_H);
+        const cssW = Math.floor(LOGICAL_W * scale);
+        const cssH = Math.floor(LOGICAL_H * scale);
+
+        shell.style.width = cssW + 'px';
+        shell.style.height = cssH + 'px';
+
+        canvas.style.width = cssW + 'px';
+        canvas.style.height = cssH + 'px';
+        canvas.width = Math.floor(LOGICAL_W * dpr);
+        canvas.height = Math.floor(LOGICAL_H * dpr);
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+        canvasRect = canvas.getBoundingClientRect();
+      }
+
+      window.addEventListener('resize', resizeCanvas);
+      resizeCanvas();
+
+      /* =========================================================
+         4. LEVEL DEFINITIONS (8 RETRO PATTERNS)
+            '.' = empty, '1'-'3' = HP bricks, 'S' = indestructible steel
+      ========================================================= */
+      const LEVELS = [
+        // Level 1: Classic Neon Wall
+        [
+          '11111111',
+          '11111111',
+          '22222222',
+          '11111111',
+          '11111111'
+        ],
+        // Level 2: Neon Pyramid
+        [
+          '...22...',
+          '..2112..',
+          '.211112.',
+          '21122112',
+          '11111111',
+          '..1111..'
+        ],
+        // Level 3: Checkerboard Grid
+        [
+          '2.2.2.2.',
+          '.1.1.1.1',
+          '2.2.2.2.',
+          '.1.1.1.1',
+          '3.2.2.3.',
+          '.1.1.1.1'
+        ],
+        // Level 4: Steel Gates
+        [
+          '32222223',
+          '21111112',
+          'S.2222.S',
+          '11122111',
+          '11.S.S11',
+          '11111111'
+        ],
+        // Level 5: Twin Towers
+        [
+          '321..123',
+          '321..123',
+          '221..122',
+          '21122112',
+          '111..111',
+          'S11..11S'
+        ],
+        // Level 6: Diamond Core
+        [
+          '...33...',
+          '..2332..',
+          '.212212.',
+          '21S33S12',
+          '.212212.',
+          '..2112..',
+          '...11...'
+        ],
+        // Level 7: Retro Invader
+        [
+          '.1....1.',
+          '..1..1..',
+          '.222222.',
+          '22.33.22',
+          '22222222',
+          '.1.11.1.',
+          '1......1'
+        ],
+        // Level 8: Neon Fortress
+        [
+          '33333333',
+          '3S2222S3',
+          '22133122',
+          '21122112',
+          'S.2222.S',
+          '11111111',
+          '2.1111.2'
+        ]
+      ];
+
+      const ROW_COLORS = [
+        '#ff2e93', // Magenta
+        '#ff6b35', // Neon Orange
+        '#ffde59', // Neon Yellow
+        '#38ff8c', // Neon Lime
+        '#00f0ff', // Neon Cyan
+        '#8c52ff', // Neon Purple
+        '#ff4d6d'  // Coral Pink
+      ];
+
+      /* =========================================================
+         5. GAME STATE & ENTITIES
+      ========================================================= */
+      const state = {
+        mode: 'START', // START, PLAYING, PAUSED, LEVEL_BANNER, GAME_OVER
+        score: 0,
+        highScore: 0,
+        bestLevel: 1,
+        level: 1,
+        lives: 3,
+        combo: 0,
+        reviveUsed: false,
+        bannerTimer: 0,
+        shakeTimer: 0,
+        wideTimer: 0,
+        fireTimer: 0,
+        keys: { left: false, right: false }
+      };
+
+      const paddle = {
+        baseW: 102,
+        w: 102,
+        h: 15,
+        x: (LOGICAL_W - 102) / 2,
+        y: LOGICAL_H - 76,
+        speed: 540
+      };
+
+      let balls = [];
+      let bricks = [];
+      let powerups = [];
+      let particles = [];
+      let popups = [];
+
+      function getBaseBallSpeed() {
+        return Math.min(640, 415 + (state.level - 1) * 26);
+      }
+
+      function spawnBall(stuck = true, x = paddle.x + paddle.w / 2, y = paddle.y - 9, angle = -Math.PI / 2 + (Math.random() - 0.5) * 0.5) {
+        const speed = getBaseBallSpeed();
+        balls.push({
+          x,
+          y,
+          r: 8,
+          vx: Math.cos(angle) * speed,
+          vy: Math.sin(angle) * speed,
+          speed,
+          stuck,
+          trail: []
+        });
+      }
+
+      function buildLevel(levelNum) {
+        bricks = [];
+        powerups = [];
+        const pattern = LEVELS[(levelNum - 1) % LEVELS.length];
+        const loopTier = Math.floor((levelNum - 1) / LEVELS.length);
+        const cols = 8;
+        const padX = 18;
+        const gap = 7;
+        const brickW = (LOGICAL_W - padX * 2 - gap * (cols - 1)) / cols;
+        const brickH = 26;
+        const topOffset = HUD_H + 46;
+
+        pattern.forEach((rowStr, r) => {
+          for (let c = 0; c < cols; c++) {
+            const ch = rowStr[c];
+            if (!ch || ch === '.') continue;
+            const isSteel = ch === 'S';
+            const hp = isSteel ? 999 : Math.min(4, parseInt(ch, 10) + loopTier);
+            bricks.push({
+              x: padX + c * (brickW + gap),
+              y: topOffset + r * (brickH + gap),
+              w: brickW,
+              h: brickH,
+              hp,
+              maxHp: hp,
+              steel: isSteel,
+              color: isSteel ? '#9db2ce' : ROW_COLORS[r % ROW_COLORS.length]
+            });
+          }
+        });
+      }
+
+      function resetPaddleAndBall() {
+        state.wideTimer = 0;
+        state.fireTimer = 0;
+        state.combo = 0;
+        paddle.w = paddle.baseW;
+        paddle.x = (LOGICAL_W - paddle.w) / 2;
+        balls = [];
+        spawnBall(true);
+      }
+
+      function startNewGame() {
+        Sound.unlock();
+        state.score = 0;
+        state.level = 1;
+        state.lives = 3;
+        state.reviveUsed = false;
+        particles = [];
+        popups = [];
+        buildLevel(state.level);
+        resetPaddleAndBall();
+        state.mode = 'LEVEL_BANNER';
+        state.bannerTimer = 1.1;
+        hideAllOverlays();
+      }
+
+      function advanceLevel() {
+        Sound.levelClear();
+        state.level++;
+        if (state.level > state.bestLevel) {
+          state.bestLevel = state.level;
+          persistProgress();
+        }
+        buildLevel(state.level);
+        resetPaddleAndBall();
+        state.mode = 'LEVEL_BANNER';
+        state.bannerTimer = 1.25;
+
+        // Show interstitial every 3 cleared levels (natural break)
+        if ((state.level - 1) % 3 === 0) {
+          YTBridge.requestInterstitialAd();
+        }
+      }
+
+      function persistProgress() {
+        if (state.score > state.highScore) {
+          state.highScore = state.score;
+          YTBridge.sendScore(state.highScore);
+        }
+        YTBridge.saveData({
+          highScore: state.highScore,
+          bestLevel: state.bestLevel
+        });
+      
