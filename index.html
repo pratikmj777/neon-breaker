@@ -262,7 +262,7 @@
          1. YOUTUBE PLAYABLES SDK ADAPTER (WITH LOCAL FALLBACK)
       ========================================================= */
       const YTBridge = {
-        isAvailable: () => typeof window.ytgame !== 'undefined',
+        isAvailable: () => typeof window.ytgame !== 'undefined' && !!window.ytgame.IN_PLAYABLES_ENV,
 
         firstFrameReady() {
           try {
@@ -298,7 +298,10 @@
         async loadData() {
           try {
             if (this.isAvailable() && ytgame.game && ytgame.game.loadData) {
-              const raw = await ytgame.game.loadData();
+              const raw = await Promise.race([
+                ytgame.game.loadData(),
+                new Promise(resolve => setTimeout(() => resolve(null), 1500))
+              ]);
               if (raw) return JSON.parse(raw);
             }
           } catch (_) {}
@@ -341,13 +344,11 @@
           try {
             if (this.isAvailable() && ytgame.ads && ytgame.ads.requestRewardedAd) {
               const result = await ytgame.ads.requestRewardedAd();
-              // SDK returns reward result; grant if resolved without rejection
               return result !== false;
             }
           } catch (_) {
             return false;
           }
-          // Local dev fallback: grant reward immediately outside YouTube
           return true;
         }
       };
@@ -456,7 +457,6 @@
             '.' = empty, '1'-'3' = HP bricks, 'S' = indestructible steel
       ========================================================= */
       const LEVELS = [
-        // Level 1: Classic Neon Wall
         [
           '11111111',
           '11111111',
@@ -464,7 +464,6 @@
           '11111111',
           '11111111'
         ],
-        // Level 2: Neon Pyramid
         [
           '...22...',
           '..2112..',
@@ -473,7 +472,6 @@
           '11111111',
           '..1111..'
         ],
-        // Level 3: Checkerboard Grid
         [
           '2.2.2.2.',
           '.1.1.1.1',
@@ -482,7 +480,6 @@
           '3.2.2.3.',
           '.1.1.1.1'
         ],
-        // Level 4: Steel Gates
         [
           '32222223',
           '21111112',
@@ -491,7 +488,6 @@
           '11.S.S11',
           '11111111'
         ],
-        // Level 5: Twin Towers
         [
           '321..123',
           '321..123',
@@ -500,7 +496,6 @@
           '111..111',
           'S11..11S'
         ],
-        // Level 6: Diamond Core
         [
           '...33...',
           '..2332..',
@@ -510,7 +505,6 @@
           '..2112..',
           '...11...'
         ],
-        // Level 7: Retro Invader
         [
           '.1....1.',
           '..1..1..',
@@ -520,7 +514,6 @@
           '.1.11.1.',
           '1......1'
         ],
-        // Level 8: Neon Fortress
         [
           '33333333',
           '3S2222S3',
@@ -533,20 +526,20 @@
       ];
 
       const ROW_COLORS = [
-        '#ff2e93', // Magenta
-        '#ff6b35', // Neon Orange
-        '#ffde59', // Neon Yellow
-        '#38ff8c', // Neon Lime
-        '#00f0ff', // Neon Cyan
-        '#8c52ff', // Neon Purple
-        '#ff4d6d'  // Coral Pink
+        '#ff2e93',
+        '#ff6b35',
+        '#ffde59',
+        '#38ff8c',
+        '#00f0ff',
+        '#8c52ff',
+        '#ff4d6d'
       ];
 
       /* =========================================================
          5. GAME STATE & ENTITIES
       ========================================================= */
       const state = {
-        mode: 'START', // START, PLAYING, PAUSED, LEVEL_BANNER, GAME_OVER
+        mode: 'START',
         score: 0,
         highScore: 0,
         bestLevel: 1,
@@ -663,7 +656,6 @@
         state.mode = 'LEVEL_BANNER';
         state.bannerTimer = 1.25;
 
-        // Show interstitial every 3 cleared levels (natural break)
         if ((state.level - 1) % 3 === 0) {
           YTBridge.requestInterstitialAd();
         }
@@ -678,4 +670,16 @@
           highScore: state.highScore,
           bestLevel: state.bestLevel
         });
-      
+        updateStartStats();
+      }
+
+      /* =========================================================
+         6. PARTICLES, POPUPS & POWER-UPS
+      ========================================================= */
+      function emitParticles(x, y, color, count = 10) {
+        for (let i = 0; i < count; i++) {
+          const a = Math.random() * Math.PI * 2;
+          const spd = 60 + Math.random() * 190;
+          particles.push({
+            x, y,
+            vx: Math.cos(a) * spd,      
